@@ -1,4 +1,4 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
@@ -47,6 +47,7 @@ const STORAGE_KEY = 'project-cost-suppliers';
             Importer XLSX
             <input type="file" accept=".xlsx,.xls" (change)="importSuppliers($event)" />
           </label>
+          <button type="button" (click)="exportFile()">Exporter XLSX</button>
           <button type="button" (click)="saveFile()">Sauvegarder XLSX</button>
           <button type="button" (click)="printList()">Imprimer PDF</button>
           <button type="button" (click)="openCreateModal()">Nouveau fournisseur</button>
@@ -56,7 +57,7 @@ const STORAGE_KEY = 'project-cost-suppliers';
       <section class="content">
         <div class="filters">
           @for (column of columns; track column) {
-            <label>{{ column }}<input [name]="'filter-' + column" [(ngModel)]="filters[column]" placeholder="Rechercher" /></label>
+            <label>{{ column }}<input [name]="'filter-' + column" [(ngModel)]="filters[column]" (ngModelChange)="currentPage = 1" placeholder="Rechercher" /></label>
           }
         </div>
         <div class="table-box">
@@ -70,7 +71,7 @@ const STORAGE_KEY = 'project-cost-suppliers';
               </tr>
             </thead>
             <tbody>
-              @for (supplier of filteredSuppliers; track supplier.id) {
+              @for (supplier of (isPrinting ? suppliers : paginatedSuppliers); track supplier.id) {
                 <tr>
                   @for (column of columns; track column) {
                     <td [class.primary-cell]="column === 'nom'"><strong>{{ supplier[column] || '-' }}</strong></td>
@@ -87,6 +88,14 @@ const STORAGE_KEY = 'project-cost-suppliers';
               }
             </tbody>
           </table>
+        </div>
+        <div class="pagination">
+          <span>{{ pageStart }}–{{ pageEnd }} sur {{ filteredSuppliers.length }} fournisseur(s)</span>
+          <div>
+            <button type="button" aria-label="Page précédente" [disabled]="currentPage === 1" (click)="changePage(currentPage - 1)">Précédent</button>
+            <span>Page {{ currentPage }} sur {{ totalPages }}</span>
+            <button type="button" aria-label="Page suivante" [disabled]="currentPage === totalPages" (click)="changePage(currentPage + 1)">Suivant</button>
+          </div>
         </div>
       </section>
 
@@ -136,6 +145,10 @@ const STORAGE_KEY = 'project-cost-suppliers';
     .filters label { min-width:0; }
     .filters input { padding:9px 10px; }
     .table-box { overflow:auto; border:1px solid #d9ddd4; background:#fffdf8; }
+    .pagination { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:14px; color:#52645d; font:700 12px 'Courier New',monospace; }
+    .pagination div { display:flex; align-items:center; gap:10px; }
+    .pagination button { padding:9px 10px; }
+    .pagination button:disabled { opacity:.45; cursor:not-allowed; }
     table { width:100%; min-width:980px; border-collapse:collapse; }
     th, td { padding:13px 12px; border-bottom:1px solid #e5e7df; text-align:left; vertical-align:top; }
     th { color:#52645d; background:#eef1eb; font:700 11px 'Courier New',monospace; text-transform:uppercase; }
@@ -157,7 +170,7 @@ const STORAGE_KEY = 'project-cost-suppliers';
     .actions { justify-content:flex-end; margin-top:18px; }
     @media (max-width:760px) { nav, .head, .head-actions { flex-wrap:wrap; } .head { display:block; } .head-actions { margin-top:22px; } .fields { grid-template-columns:1fr; } }
     @media print {
-      .topbar, .head-actions, .row-actions, .modal-backdrop, .filters, .action-column { display:none !important; }
+      .topbar, .head-actions, .row-actions, .modal-backdrop, .filters, .pagination, .action-column { display:none !important; }
       .page, .head, .content, .table-box { background:#fff !important; color:#000 !important; }
       .head { padding:0 0 20px; }
       .head h1, .head p { color:#000 !important; }
@@ -172,12 +185,16 @@ const STORAGE_KEY = 'project-cost-suppliers';
 export class SuppliersComponent implements OnInit {
   private readonly auth = inject(AuthService);
   private readonly xlsxData = inject(XlsxDataService);
+  private readonly changeDetector = inject(ChangeDetectorRef);
+  readonly pageSize = 15;
   categories = ['Automatisme', 'Inox', 'Informatique', 'Electricite', 'Mecanique', 'Logistique', 'Autre'];
   suppliers: Supplier[] = [];
   columns: string[] = this.defaultColumns();
   filters: Record<string, string> = {};
+  currentPage = 1;
   editingId = '';
   isModalOpen = false;
+  isPrinting = false;
   message = '';
   draft: Supplier = this.emptySupplier();
 
@@ -189,16 +206,43 @@ export class SuppliersComponent implements OnInit {
     }));
   }
 
+  get totalPages(): number {
+    return Math.max(1, Math.ceil(this.filteredSuppliers.length / this.pageSize));
+  }
+
+  get pageStart(): number {
+    return this.filteredSuppliers.length ? (this.currentPage - 1) * this.pageSize + 1 : 0;
+  }
+
+  get pageEnd(): number {
+    return Math.min(this.currentPage * this.pageSize, this.filteredSuppliers.length);
+  }
+
+  get paginatedSuppliers(): Supplier[] {
+    const start = (this.currentPage - 1) * this.pageSize;
+    return this.filteredSuppliers.slice(start, start + this.pageSize);
+  }
+
+  changePage(page: number): void {
+    this.currentPage = Math.max(1, Math.min(page, this.totalPages));
+  }
+
   async ngOnInit(): Promise<void> {
-    this.suppliers = [];
-    this.refreshColumns();
+    const savedSuppliers = this.loadSuppliers();
+    if (savedSuppliers !== null) {
+      this.suppliers = savedSuppliers;
+      this.refreshColumns();
+      return;
+    }
 
     try {
       const rows = await this.xlsxData.importAsset<SheetRow>('assets/fournisseur.xlsx');
       this.suppliers = this.rowsToSuppliers(rows);
       this.refreshColumns();
+      this.currentPage = 1;
     } catch {
       this.suppliers = [];
+      this.message = 'Impossible de charger les fournisseurs depuis fournisseur.xlsx.';
     }
   }
 
@@ -222,17 +266,20 @@ export class SuppliersComponent implements OnInit {
 
   saveSupplier(): void {
     const supplier = { ...this.draft, id: this.editingId || crypto.randomUUID() };
+    const isNewSupplier = !this.editingId;
     this.suppliers = this.editingId
       ? this.suppliers.map((item) => item.id === this.editingId ? supplier : item)
       : [supplier, ...this.suppliers];
     this.persist();
     this.refreshColumns();
+    this.currentPage = isNewSupplier ? 1 : Math.min(this.currentPage, this.totalPages);
     this.closeModal();
     this.message = `${supplier.nom} enregistre.`;
   }
 
   deleteSupplier(id: string): void {
     this.suppliers = this.suppliers.filter((supplier) => supplier.id !== id);
+    this.currentPage = Math.min(this.currentPage, this.totalPages);
     this.persist();
   }
 
@@ -241,8 +288,8 @@ export class SuppliersComponent implements OnInit {
     const file = input.files?.[0];
     if (!file) return;
 
-    if (file.name.toLowerCase() !== 'fournisseur.xlsx') {
-      this.message = 'Le fichier doit etre nomme fournisseur.xlsx.';
+    if (!/\.xlsx?$/i.test(file.name)) {
+      this.message = 'Selectionnez un fichier Excel au format .xlsx ou .xls.';
       input.value = '';
       return;
     }
@@ -250,9 +297,15 @@ export class SuppliersComponent implements OnInit {
     try {
       const rows = await this.xlsxData.importSheet<SheetRow>(file);
       const imported = this.rowsToSuppliers(rows);
+      if (!imported.length) {
+        this.message = 'Aucun fournisseur detecte. Verifiez la premiere feuille et ses donnees.';
+        return;
+      }
+
       this.suppliers = imported;
       this.persist();
       this.refreshColumns();
+      this.currentPage = 1;
       this.message = `${imported.length} fournisseur(s) importe(s) depuis ${file.name}.`;
     } catch {
       this.message = 'Impossible de lire le fichier fournisseurs.';
@@ -274,8 +327,25 @@ export class SuppliersComponent implements OnInit {
     }
   }
 
+  exportFile(): void {
+    const rows = this.suppliers.map((supplier) =>
+      Object.fromEntries(this.columns.map((column) => [column, supplier[column] ?? '']))
+    );
+
+    this.xlsxData.exportSheet('fournisseurs.xlsx', 'Fournisseurs', rows);
+    this.message = `${rows.length} fournisseur(s) exporte(s) dans fournisseurs.xlsx.`;
+  }
+
   printList(): void {
-    window.print();
+    this.isPrinting = true;
+    this.changeDetector.detectChanges();
+
+    try {
+      window.print();
+    } finally {
+      this.isPrinting = false;
+      this.changeDetector.detectChanges();
+    }
   }
 
   logout(): void {
@@ -299,7 +369,7 @@ export class SuppliersComponent implements OnInit {
       adresse: this.cell(row, ['adresse', 'address', 'adr']),
       materielVendu: this.cell(row, ['materielvendu', 'materiel', 'material', 'produits', 'products']),
       contact: this.cell(row, ['contact', 'telephone', 'tel', 'phone', 'email']),
-      nomContact: this.cell(row, ['nomcontact', 'contactnom', 'nomresponsable', 'responsable', 'personnecontact']),
+      nomContact: this.cell(row, ['nomcontact', 'nomdecontact', 'contactnom', 'nomresponsable', 'responsable', 'personnecontact']),
       categorie: this.cell(row, ['categorie', 'category']) || 'Autre'
     };
   }
@@ -349,11 +419,15 @@ export class SuppliersComponent implements OnInit {
     return merged;
   }
 
-  private loadSuppliers(): Supplier[] {
+  private loadSuppliers(): Supplier[] | null {
+    const stored = localStorage.getItem(STORAGE_KEY);
+    if (stored === null) return null;
+
     try {
-      return JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '[]') as Supplier[];
+      const suppliers: unknown = JSON.parse(stored);
+      return Array.isArray(suppliers) ? suppliers as Supplier[] : null;
     } catch {
-      return [];
+      return null;
     }
   }
 

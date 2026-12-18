@@ -51,6 +51,7 @@ const SUPPLIERS_KEY = 'project-cost-suppliers';
             Importer XLSX
             <input type="file" accept=".xlsx,.xls" (change)="importProducts($event)" />
           </label>
+          <button type="button" (click)="exportFile()">Exporter XLSX</button>
           <button type="button" (click)="saveFile()">Sauvegarder XLSX</button>
           <button type="button" (click)="printList()">Imprimer PDF</button>
           <button type="button" (click)="openCreateModal()">Nouveau produit</button>
@@ -300,6 +301,12 @@ export class ProductsComponent implements OnInit {
     } catch {
       this.message = 'Impossible de sauvegarder produit.xlsx.';
     }
+  }
+
+  exportFile(): void {
+    const rows = this.products.map(({ id, ...product }) => product);
+    this.xlsxData.exportSheet('produits.xlsx', 'Produits', rows);
+    this.message = `${rows.length} produit(s) exporte(s) dans produits.xlsx.`;
   }
 
   printList(): void {
