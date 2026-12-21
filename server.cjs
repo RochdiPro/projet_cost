@@ -142,7 +142,7 @@ const server = http.createServer(async (request, response) => {
   for await (const chunk of request) chunks.push(chunk);
   const body = Buffer.concat(chunks);
   const fileName = requestUrl.searchParams.get('fileName') || 'Projet.xlsx';
-  const safeFileName = fileName.replace(/[^a-zA-Z0-9À-ÿ._-]/g, '_');
+  const safeFileName = fileName.replace(/[^a-zA-Z0-9À-ÿ ._()-]/g, '_');
 
   if (!safeFileName.toLowerCase().endsWith('.xlsx')) {
     response.writeHead(400, { 'Content-Type': 'application/json' });

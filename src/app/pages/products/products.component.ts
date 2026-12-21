@@ -1,4 +1,4 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
@@ -16,12 +16,14 @@ interface Product {
   prix: number | null;
   lastUpdate: string;
   fournisseur: string;
+  categorie: string;
 }
 
 type SheetRow = Record<string, unknown>;
 
 const PRODUCTS_KEY = 'project-cost-products';
 const SUPPLIERS_KEY = 'project-cost-suppliers';
+const PRODUCT_ASSET_FILE = 'produit.xlsx';
 
 @Component({
   selector: 'app-products',
@@ -60,11 +62,12 @@ const SUPPLIERS_KEY = 'project-cost-suppliers';
 
       <section class="content">
         <div class="filters">
-          <label>Nom<input name="filter-nom" [(ngModel)]="filters.nom" placeholder="Rechercher" /></label>
-          <label>Reference<input name="filter-reference" [(ngModel)]="filters.reference" placeholder="Rechercher" /></label>
-          <label>Prix<input name="filter-prix" [(ngModel)]="filters.prix" placeholder="Rechercher" /></label>
-          <label>Last update<input name="filter-lastUpdate" [(ngModel)]="filters.lastUpdate" placeholder="Rechercher" /></label>
-          <label>Fournisseur<input name="filter-fournisseur" [(ngModel)]="filters.fournisseur" placeholder="Rechercher" /></label>
+          <label>Nom<input name="filter-nom" [(ngModel)]="filters.nom" (ngModelChange)="currentPage = 1" placeholder="Rechercher" /></label>
+          <label>Reference<input name="filter-reference" [(ngModel)]="filters.reference" (ngModelChange)="currentPage = 1" placeholder="Rechercher" /></label>
+          <label>Prix<input name="filter-prix" [(ngModel)]="filters.prix" (ngModelChange)="currentPage = 1" placeholder="Rechercher" /></label>
+          <label>Last update<input name="filter-lastUpdate" [(ngModel)]="filters.lastUpdate" (ngModelChange)="currentPage = 1" placeholder="Rechercher" /></label>
+          <label>Fournisseur<input name="filter-fournisseur" [(ngModel)]="filters.fournisseur" (ngModelChange)="currentPage = 1" placeholder="Rechercher" /></label>
+          <label>Catégorie<input name="filter-categorie" [(ngModel)]="filters.categorie" (ngModelChange)="currentPage = 1" placeholder="Rechercher" /></label>
         </div>
         <div class="table-box">
           <table>
@@ -76,18 +79,19 @@ const SUPPLIERS_KEY = 'project-cost-suppliers';
                 <th>Prix</th>
                 <th>Last update</th>
                 <th>Fournisseur</th>
+                <th>Catégorie</th>
                 <th class="action-column">Actions</th>
               </tr>
             </thead>
             <tbody>
-              @for (product of filteredProducts; track product.id) {
+              @for (product of (isPrinting ? products : paginatedProducts); track product.id) {
                 <tr>
-                  <td class="action-column">
+                  <td class="image-column">
                     <div class="thumb">
-                      @if (product.image) {
-                        <img [src]="product.image" [alt]="product.nom" />
+                      @if (product.image && imageSource(product.image) && !imageLoadErrors.has(product.id)) {
+                        <img [src]="imageSource(product.image)" [alt]="product.nom" (error)="markImageUnavailable(product.id)" />
                       } @else {
-                        <span>IMG</span>
+                        <span>{{ product.image ? 'Image indisponible' : 'IMG' }}</span>
                       }
                     </div>
                   </td>
@@ -96,6 +100,7 @@ const SUPPLIERS_KEY = 'project-cost-suppliers';
                   <td>{{ formatPrice(product.prix) }}</td>
                   <td>{{ product.lastUpdate || '-' }}</td>
                   <td>{{ product.fournisseur || '-' }}</td>
+                  <td>{{ product.categorie || '-' }}</td>
                   <td>
                     <div class="row-actions">
                       <button type="button" (click)="openEditModal(product)">Modifier</button>
@@ -104,10 +109,18 @@ const SUPPLIERS_KEY = 'project-cost-suppliers';
                   </td>
                 </tr>
               } @empty {
-                <tr><td colspan="7" class="empty">Aucun produit archive.</td></tr>
+                <tr><td colspan="8" class="empty">Aucun produit archive.</td></tr>
               }
             </tbody>
           </table>
+        </div>
+        <div class="pagination">
+          <span>{{ pageStart }}–{{ pageEnd }} sur {{ filteredProducts.length }} produit(s)</span>
+          <div>
+            <button type="button" aria-label="Page précédente" [disabled]="currentPage === 1" (click)="changePage(currentPage - 1)">Précédent</button>
+            <span>Page {{ currentPage }} sur {{ totalPages }}</span>
+            <button type="button" aria-label="Page suivante" [disabled]="currentPage === totalPages" (click)="changePage(currentPage + 1)">Suivant</button>
+          </div>
         </div>
       </section>
 
@@ -126,11 +139,17 @@ const SUPPLIERS_KEY = 'project-cost-suppliers';
                   @for (supplier of suppliers; track supplier.nom) { <option [value]="supplier.nom">{{ supplier.nom }}</option> }
                 </select>
               </label>
+              <label>Catégorie
+                <select name="categorie" [(ngModel)]="draft.categorie">
+                  <option value="">Non renseignée</option>
+                  @for (category of categories; track category) { <option [value]="category">{{ category }}</option> }
+                </select>
+              </label>
               <label>Image<input name="image" [(ngModel)]="draft.image" placeholder="URL image" /></label>
             </div>
             <div class="preview">
-              @if (draft.image) {
-                <img [src]="draft.image" [alt]="draft.nom || 'Image produit'" />
+              @if (imageSource(draft.image)) {
+                <img [src]="imageSource(draft.image)" [alt]="draft.nom || 'Image produit'" />
               } @else {
                 <span>Apercu image</span>
               }
@@ -165,11 +184,15 @@ const SUPPLIERS_KEY = 'project-cost-suppliers';
     .filters label { min-width:0; }
     .filters input { padding:9px 10px; }
     .table-box { overflow:auto; border:1px solid #d9ddd4; background:#fffdf8; }
+    .pagination { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:14px; color:#52645d; font:700 12px 'Courier New',monospace; }
+    .pagination div { display:flex; align-items:center; gap:10px; }
+    .pagination button { padding:9px 10px; }
+    .pagination button:disabled { opacity:.45; cursor:not-allowed; }
     table { width:100%; min-width:940px; border-collapse:collapse; }
     th, td { padding:13px 12px; border-bottom:1px solid #e5e7df; text-align:left; vertical-align:middle; }
     th { color:#52645d; background:#eef1eb; font:700 11px 'Courier New',monospace; text-transform:uppercase; }
     td { color:#33453f; line-height:1.45; }
-    .thumb { width:58px; aspect-ratio:1; display:grid; place-items:center; background:#eef1eb; color:#87918c; overflow:hidden; font:700 10px 'Courier New',monospace; }
+    .thumb { width:58px; aspect-ratio:1; display:grid; place-items:center; background:#eef1eb; color:#87918c; overflow:hidden; font:700 10px 'Courier New',monospace; text-align:center; }
     .thumb img, .preview img { width:100%; height:100%; object-fit:cover; display:block; }
     .row-actions { align-items:center; }
     .row-actions button, .ghost { background:#fff; border:1px solid #bec8be; color:#354740; padding:9px 10px; }
@@ -186,7 +209,7 @@ const SUPPLIERS_KEY = 'project-cost-suppliers';
     .actions { justify-content:flex-end; margin-top:18px; }
     @media (max-width:760px) { nav, .head, .head-actions { flex-wrap:wrap; } .head { display:block; } .head-actions { margin-top:22px; } .fields { grid-template-columns:1fr; } }
     @media print {
-      .topbar, .head-actions, .row-actions, .modal-backdrop, .filters, .action-column { display:none !important; }
+      .topbar, .head-actions, .row-actions, .modal-backdrop, .filters, .pagination, .action-column { display:none !important; }
       .page, .head, .content, .table-box { background:#fff !important; color:#000 !important; }
       .head { padding:0 0 20px; }
       .head h1, .head p { color:#000 !important; }
@@ -201,14 +224,20 @@ const SUPPLIERS_KEY = 'project-cost-suppliers';
 export class ProductsComponent implements OnInit {
   private readonly auth = inject(AuthService);
   private readonly xlsxData = inject(XlsxDataService);
+  private readonly changeDetector = inject(ChangeDetectorRef);
+  readonly categories = ['Électrique', 'Automatisme', 'Inox', 'Autre', 'Pneumatique', 'Pompe', 'Vannes', 'Variateur'];
+  readonly pageSize = 10;
+  readonly imageLoadErrors = new Set<string>();
   suppliers: SupplierOption[] = [];
   products: Product[] = [];
+  currentPage = 1;
   editingId = '';
   isModalOpen = false;
+  isPrinting = false;
   message = '';
   draft: Product = this.emptyProduct();
-  filters: Record<'nom' | 'reference' | 'prix' | 'lastUpdate' | 'fournisseur', string> = {
-    nom: '', reference: '', prix: '', lastUpdate: '', fournisseur: ''
+  filters: Record<'nom' | 'reference' | 'prix' | 'lastUpdate' | 'fournisseur' | 'categorie', string> = {
+    nom: '', reference: '', prix: '', lastUpdate: '', fournisseur: '', categorie: ''
   };
 
   get filteredProducts(): Product[] {
@@ -219,15 +248,37 @@ export class ProductsComponent implements OnInit {
     }));
   }
 
+  get totalPages(): number {
+    return Math.max(1, Math.ceil(this.filteredProducts.length / this.pageSize));
+  }
+
+  get pageStart(): number {
+    return this.filteredProducts.length ? (this.currentPage - 1) * this.pageSize + 1 : 0;
+  }
+
+  get pageEnd(): number {
+    return Math.min(this.currentPage * this.pageSize, this.filteredProducts.length);
+  }
+
+  get paginatedProducts(): Product[] {
+    const start = (this.currentPage - 1) * this.pageSize;
+    return this.filteredProducts.slice(start, start + this.pageSize);
+  }
+
+  changePage(page: number): void {
+    this.currentPage = Math.max(1, Math.min(page, this.totalPages));
+  }
+
   async ngOnInit(): Promise<void> {
     this.refreshSuppliers();
     this.products = [];
 
     try {
-      const rows = await this.xlsxData.importAsset<SheetRow>('assets/produit.xlsx');
+      const rows = await this.xlsxData.importAsset<SheetRow>(`assets/${encodeURIComponent(PRODUCT_ASSET_FILE)}`);
       this.products = rows
         .map((row) => this.productFromRow(row))
         .filter((product) => product.nom || product.reference);
+      this.currentPage = 1;
     } catch {
       this.products = [];
     }
@@ -255,16 +306,19 @@ export class ProductsComponent implements OnInit {
 
   saveProduct(): void {
     const product = { ...this.draft, id: this.editingId || crypto.randomUUID(), prix: this.toNumber(this.draft.prix) };
+    const isNewProduct = !this.editingId;
     this.products = this.editingId
       ? this.products.map((item) => item.id === this.editingId ? product : item)
       : [product, ...this.products];
     this.persist();
+    this.currentPage = isNewProduct ? 1 : Math.min(this.currentPage, this.totalPages);
     this.closeModal();
     this.message = `${product.nom} enregistre.`;
   }
 
   deleteProduct(id: string): void {
     this.products = this.products.filter((product) => product.id !== id);
+    this.currentPage = Math.min(this.currentPage, this.totalPages);
     this.persist();
   }
 
@@ -273,8 +327,8 @@ export class ProductsComponent implements OnInit {
     const file = input.files?.[0];
     if (!file) return;
 
-    if (file.name.toLowerCase() !== 'produit.xlsx') {
-      this.message = 'Le fichier doit etre nomme produit.xlsx.';
+    if (!/\.xlsx?$/i.test(file.name)) {
+      this.message = 'Selectionnez un fichier Excel au format .xlsx ou .xls.';
       input.value = '';
       return;
     }
@@ -284,6 +338,7 @@ export class ProductsComponent implements OnInit {
       const imported = rows.map((row) => this.productFromRow(row)).filter((product) => product.nom || product.reference);
       this.products = imported;
       this.persist();
+      this.currentPage = 1;
       this.message = `${imported.length} produit(s) importe(s) depuis ${file.name}.`;
     } catch {
       this.message = 'Impossible de lire le fichier produits.';
@@ -296,10 +351,10 @@ export class ProductsComponent implements OnInit {
     const rows = this.products.map(({ id, ...product }) => product);
 
     try {
-      await this.xlsxData.saveSheetToAssets('produit.xlsx', 'Produits', rows);
-      this.message = `${rows.length} produit(s) sauvegarde(s) dans produit.xlsx.`;
+      await this.xlsxData.saveSheetToAssets(PRODUCT_ASSET_FILE, 'Produits', rows);
+      this.message = `${rows.length} produit(s) sauvegarde(s) dans ${PRODUCT_ASSET_FILE}.`;
     } catch {
-      this.message = 'Impossible de sauvegarder produit.xlsx.';
+      this.message = `Impossible de sauvegarder ${PRODUCT_ASSET_FILE}.`;
     }
   }
 
@@ -310,11 +365,31 @@ export class ProductsComponent implements OnInit {
   }
 
   printList(): void {
-    window.print();
+    this.isPrinting = true;
+    this.changeDetector.detectChanges();
+
+    try {
+      window.print();
+    } finally {
+      this.isPrinting = false;
+      this.changeDetector.detectChanges();
+    }
   }
 
   formatPrice(value: number | null): string {
     return new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'TND', minimumFractionDigits: 3, maximumFractionDigits: 3 }).format(Number(value || 0));
+  }
+
+  imageSource(value: string): string {
+    const source = value.trim();
+    if (/^[a-z]:[\\/]/i.test(source) || source.startsWith('\\\\')) return '';
+    if (source.startsWith('//')) return `https:${source}`;
+    if (/^www\./i.test(source)) return `https://${source}`;
+    return source.replace(/\\/g, '/');
+  }
+
+  markImageUnavailable(productId: string): void {
+    this.imageLoadErrors.add(productId);
   }
 
   logout(): void {
@@ -323,7 +398,7 @@ export class ProductsComponent implements OnInit {
   }
 
   private emptyProduct(): Product {
-    return { id: '', nom: '', reference: '', image: '', prix: null, lastUpdate: new Date().toISOString().slice(0, 10), fournisseur: '' };
+    return { id: '', nom: '', reference: '', image: '', prix: null, lastUpdate: new Date().toISOString().slice(0, 10), fournisseur: '', categorie: '' };
   }
 
   private productFromRow(row: SheetRow): Product {
@@ -331,10 +406,11 @@ export class ProductsComponent implements OnInit {
       id: crypto.randomUUID(),
       nom: this.cell(row, ['nom', 'name', 'produit', 'product', 'designation']),
       reference: this.cell(row, ['reference', 'ref', 'code']),
-      image: this.cell(row, ['image', 'photo', 'urlimage', 'imageurl']),
+      image: this.cell(row, ['image', 'imageproduit', 'produitimage', 'photo', 'urlimage', 'imageurl']),
       prix: this.toNumber(this.cell(row, ['prix', 'price', 'montant'])),
       lastUpdate: this.formatDate(this.cell(row, ['lastupdate', 'lastupdated', 'derniereupdate', 'dernieremiseajour', 'date'])),
-      fournisseur: this.cell(row, ['fournisseur', 'supplier', 'vendor'])
+      fournisseur: this.cell(row, ['fournisseur', 'supplier', 'vendor']),
+      categorie: this.cell(row, ['categorie', 'category', 'famille', 'type'])
     };
   }
 
