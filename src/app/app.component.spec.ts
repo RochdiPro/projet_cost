@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { AppComponent } from './app.component';
-import { buildAutoPaymentRows, validateAutoPaymentTranches } from './pages/projects/projects.component';
+import { buildAutoPaymentRows, calculateJustificationTotals, validateAutoPaymentTranches } from './pages/projects/projects.component';
 
 describe('AppComponent', () => {
   beforeEach(async () => {
@@ -40,5 +40,17 @@ describe('buildAutoPaymentRows', () => {
     expect(rows[0].retenuSource).toBe(5);
     expect(rows[0].date).toBe('2026-09-06');
     expect(rows[1].date).toBe('2026-09-11');
+    expect(rows[0].justificatifPapier).toBe('NON');
+  });
+});
+
+describe('calculateJustificationTotals', () => {
+  it('totals justified and unjustified amounts across different cost fields', () => {
+    expect(calculateJustificationTotals([
+      { montant: 125, justificatifPapier: 'OUI' },
+      { montant: 75, justificatifPapier: 'NON' },
+      { montantTotal: '20,5', justificatifPapier: 'OUI' },
+      { montant: 20 }
+    ])).toEqual({ justifie: 145.5, nonJustifie: 95 });
   });
 });

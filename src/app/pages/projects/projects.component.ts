@@ -46,6 +46,20 @@ export interface AutoPaymentScheduleInput {
   tranches: PaymentTrancheDraft[];
 }
 
+export function calculateJustificationTotals(
+  rows: Array<{ montant?: number | string; montantTotal?: number | string; justificatifPapier?: string }>
+): { justifie: number; nonJustifie: number } {
+  return rows.reduce<{ justifie: number; nonJustifie: number }>((totals, row) => {
+    const amount = Number(String(row.montant ?? row.montantTotal ?? 0).replace(',', '.')) || 0;
+    if (String(row.justificatifPapier ?? '').trim().toUpperCase() === 'OUI') {
+      totals.justifie += amount;
+    } else {
+      totals.nonJustifie += amount;
+    }
+    return totals;
+  }, { justifie: 0, nonJustifie: 0 });
+}
+
 export function validateAutoPaymentTranches(tranches: PaymentTrancheDraft[] | null | undefined): void {
   const visible = (tranches ?? []).filter((tranche) => Number(tranche.pourcentage ?? 0) > 0);
   if (!visible.length) {
@@ -87,6 +101,7 @@ export function buildAutoPaymentRows(input: AutoPaymentScheduleInput): Row[] {
       date: due.toISOString().slice(0, 10),
       etat: 'NON_PAYE',
       montant: Number(netAmount.toFixed(2)),
+      justificatifPapier: 'NON',
       retenuSource: Number(retenuSource.toFixed(2))
     } as Row;
   });
@@ -129,6 +144,7 @@ const createDemoWorkbook = (): ProjectWorkbook => ({
       numeroBC: 'BC-001',
       description: 'Prestation principale',
       montantTotal: 12000,
+      justificatifPapier: 'NON'
     }
   ] as Facture[],
   autresFactures: [
@@ -137,7 +153,8 @@ const createDemoWorkbook = (): ProjectWorkbook => ({
       fournisseur: 'logistique',
       description: 'Livraison',
       montant: 2450,
-      date: '2026-09-05'
+      date: '2026-09-05',
+      justificatifPapier: 'NON'
     }
   ] as AutreFacture[],
   restauration: [
@@ -145,7 +162,8 @@ const createDemoWorkbook = (): ProjectWorkbook => ({
       id: 'RES-001',
       date: '2026-09-02',
       montant: 320,
-      description: 'Repas équipe'
+      description: 'Repas équipe',
+      justificatifPapier: 'NON'
     }
   ] as Restauration[],
   logistique: [
@@ -154,7 +172,8 @@ const createDemoWorkbook = (): ProjectWorkbook => ({
       type: 'Transport',
       date: '2026-09-04',
       montant: 480,
-      description: 'Déplacement chantier'
+      description: 'Déplacement chantier',
+      justificatifPapier: 'NON'
     }
   ] as Deplacement[],
   charges: [
@@ -164,11 +183,12 @@ const createDemoWorkbook = (): ProjectWorkbook => ({
       nombreJoursTravail: 4,
       montantJour: 350,
       montantTotal: 1400,
-      description: 'Intervention technique'
+      description: 'Intervention technique',
+      justificatifPapier: 'NON'
     }
   ] as ChargeSociete[],
   paiements: [
-    { id: 'PAY-001', montant: 6000, fournisseur: 'additive', date: '2026-09-03', etat: 'PAYE' }
+    { id: 'PAY-001', montant: 6000, fournisseur: 'additive', date: '2026-09-03', etat: 'PAYE', justificatifPapier: 'NON' }
   ] as Paiement[],
   planification: [
     { phase: 'Préparation', dateDebut: '2026-09-01', dateFin: '2026-09-05', dateFinReelle: '2026-09-05', nombreJours: 5, pourcentageRealisation: 100, avanceRetard: 0, etat: 'TERMINE' },
@@ -176,7 +196,7 @@ const createDemoWorkbook = (): ProjectWorkbook => ({
     { phase: 'Clôture', dateDebut: '2026-09-26', dateFin: '2026-09-30', nombreJours: 5, pourcentageRealisation: 0, avanceRetard: 0, etat: 'A_VENIR' }
   ] as PhaseProjet[],
   sousTraitance: [
-    { collaborateur: 'Atelier Delta', contact: '+33 6 00 00 00 00', description: 'Installation technique', montant: 2800 }
+    { collaborateur: 'Atelier Delta', contact: '+33 6 00 00 00 00', description: 'Installation technique', montant: 2800, justificatifPapier: 'NON' }
   ] as SousTraitance[],
   rapport: [
     { categorie: 'Factures avec BC', montant: 12000 },
@@ -287,12 +307,18 @@ Chart.register(...registerables);
               <div><small>Logistique</small><strong>{{ formatAmount(globalSummary.logistique) }}</strong></div>
               <div><small>Charge service interne</small><strong>{{ formatAmount(globalSummary.charges) }}</strong></div>
               <div><small>Sous-traitance</small><strong>{{ formatAmount(globalSummary.sousTraitance) }}</strong></div>
+              <div><small>Total dépenses justifiées</small><strong>{{ formatAmount(globalSummary.justifie) }}</strong></div>
+              <div><small>Total dépenses non justifiées</small><strong>{{ formatAmount(globalSummary.nonJustifie) }}</strong></div>
             </section>
 
             @if (activeSheet !== 'infoProjet' && activeSheet !== 'planification') {
               <section class="sheet-summary" aria-label="Résumé de la feuille active">
                 <div><small>Éléments</small><strong>{{ sheetSummary.count }}</strong></div>
                 <div><small>Coût total</small><strong>{{ formatAmount(sheetSummary.total) }}</strong></div>
+                @if (isJustifiableSheet(activeSheet)) {
+                  <div><small>Total justifié</small><strong>{{ formatAmount(sheetJustificationSummary.justifie) }}</strong></div>
+                  <div><small>Total non justifié</small><strong>{{ formatAmount(sheetJustificationSummary.nonJustifie) }}</strong></div>
+                }
                 @if (activeSheet === 'paiements') {
                   <div><small>Total payé</small><strong>{{ formatAmount(paymentSummary.paye) }}</strong></div>
                   <div><small>Total non payé</small><strong>{{ formatAmount(paymentSummary.nonPaye) }}</strong></div>
@@ -336,6 +362,8 @@ Chart.register(...registerables);
                 <div><small>Sous-traitance</small><strong>{{ formatAmount(reportSummary.sousTraitance) }}</strong></div>
                 <div><small>Paiements payés</small><strong>{{ formatAmount(reportSummary.paye) }}</strong></div>
                 <div><small>Paiements non payés</small><strong>{{ formatAmount(reportSummary.nonPaye) }}</strong></div>
+                <div><small>Dépenses justifiées</small><strong>{{ formatAmount(reportSummary.justifie) }}</strong></div>
+                <div><small>Dépenses non justifiées</small><strong>{{ formatAmount(reportSummary.nonJustifie) }}</strong></div>
                 <div><small>État du projet</small><strong>{{ reportSummary.etatProjet }}</strong></div>
               </section>
             }
@@ -459,7 +487,13 @@ Chart.register(...registerables);
                   @for (header of modalHeaders; track header) {
                     <label class="field">
                       {{ fieldLabel(header) }}
-                      @if (isStatus(header)) {
+                      @if (isPaperJustification(header)) {
+                        <select [(ngModel)]="draftRow[header]">
+                          @for (option of paperJustificationOptions; track option.value) {
+                            <option [value]="option.value">{{ option.label }}</option>
+                          }
+                        </select>
+                      } @else if (isStatus(header)) {
                         <select [(ngModel)]="draftRow[header]" (ngModelChange)="onFieldChange(header)" [disabled]="isCalculatedField(header)">
                           @for (status of statusOptions; track status.value) {
                             <option [value]="status.value">{{ status.label }}</option>
@@ -663,7 +697,11 @@ export class ProjectsComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   get headers(): string[] {
-    return this.rows.length ? Object.keys(this.rows[0]).filter((header) => !this.isHiddenInvoiceField(header) && !this.isIdentifier(header)) : [];
+    const headers = this.rows.length ? Object.keys(this.rows[0]) : [];
+    if (this.isJustifiableSheet(this.activeSheet)) {
+      headers.push(...this.defaultHeaders[this.activeSheet].filter((header) => !headers.includes(header)));
+    }
+    return headers.filter((header) => !this.isHiddenInvoiceField(header) && !this.isIdentifier(header));
   }
 
   get filteredRows(): Row[] {
@@ -690,13 +728,26 @@ export class ProjectsComponent implements OnInit, AfterViewInit, OnDestroy {
     return this.rows.some((row) => row[field] !== undefined);
   }
 
-  get paymentSummary(): { paye: number; nonPaye: number } {
-    return this.filteredRows.reduce<{ paye: number; nonPaye: number }>((summary, row) => {
+  get paymentSummary(): { paye: number; nonPaye: number; justifie: number; nonJustifie: number } {
+    const statusTotals = this.filteredRows.reduce<{ paye: number; nonPaye: number }>((summary, row) => {
       const amount = Number(String(row['montant'] ?? 0).replace(',', '.')) || 0;
       if (String(row['etat'] ?? '').trim() === 'PAYE') summary['paye'] += amount;
       else if (String(row['etat'] ?? '').trim() === 'NON_PAYE') summary['nonPaye'] += amount;
       return summary;
     }, { paye: 0, nonPaye: 0 });
+    const justificationTotals = calculateJustificationTotals(this.filteredRows.map((row) => ({
+      montant: Number(String(row['montant'] ?? 0).replace(',', '.')) || 0,
+      justificatifPapier: String(row['justificatifPapier'] ?? '')
+    })));
+    return { ...statusTotals, ...justificationTotals };
+  }
+
+  get sheetJustificationSummary(): { justifie: number; nonJustifie: number } {
+    return calculateJustificationTotals(this.filteredRows.map((row) => ({
+      montant: row['montant'] === undefined ? undefined : Number(String(row['montant']).replace(',', '.')) || 0,
+      montantTotal: row['montantTotal'] === undefined ? undefined : Number(String(row['montantTotal']).replace(',', '.')) || 0,
+      justificatifPapier: String(row['justificatifPapier'] ?? '')
+    })));
   }
 
   private compareDates(left: string, right: string): number {
@@ -718,7 +769,7 @@ export class ProjectsComponent implements OnInit, AfterViewInit, OnDestroy {
     return { count: this.filteredRows.length, total };
   }
 
-  get globalSummary(): { factures: number; autresFactures: number; restauration: number; logistique: number; charges: number; sousTraitance: number; total: number } {
+  get globalSummary(): { factures: number; autresFactures: number; restauration: number; logistique: number; charges: number; sousTraitance: number; justifie: number; nonJustifie: number; total: number } {
     const data = this.selectedFile?.data;
     const sum = (rows: Array<{ montant?: number; montantTotal?: number }>): number =>
       rows.reduce((total, row) => total + Number(row.montant ?? row.montantTotal ?? 0), 0);
@@ -728,11 +779,20 @@ export class ProjectsComponent implements OnInit, AfterViewInit, OnDestroy {
     const logistique = sum(data?.logistique ?? []);
     const charges = sum(data?.charges ?? []);
     const sousTraitance = sum(data?.sousTraitance ?? []);
+    const expenseRows = [
+      ...(data?.factures ?? []),
+      ...(data?.autresFactures ?? []),
+      ...(data?.restauration ?? []),
+      ...(data?.logistique ?? []),
+      ...(data?.charges ?? []),
+      ...(data?.sousTraitance ?? [])
+    ];
+    const justificationTotals = calculateJustificationTotals(expenseRows);
 
-    return { factures, autresFactures, restauration, logistique, charges, sousTraitance, total: factures + autresFactures + restauration + logistique + charges + sousTraitance };
+    return { factures, autresFactures, restauration, logistique, charges, sousTraitance, ...justificationTotals, total: factures + autresFactures + restauration + logistique + charges + sousTraitance };
   }
 
-  get reportSummary(): { factures: number; autresFactures: number; restauration: number; logistique: number; charges: number; sousTraitance: number; paye: number; nonPaye: number; etatProjet: string } {
+  get reportSummary(): { factures: number; autresFactures: number; restauration: number; logistique: number; charges: number; sousTraitance: number; paye: number; nonPaye: number; justifie: number; nonJustifie: number; etatProjet: string } {
     const data = this.selectedFile?.data;
     const sum = (rows: Array<{ montant?: number; montantTotal?: number }>): number =>
       rows.reduce((total, row) => total + Number(row.montant ?? row.montantTotal ?? 0), 0);
@@ -750,6 +810,8 @@ export class ProjectsComponent implements OnInit, AfterViewInit, OnDestroy {
       sousTraitance: sum(data?.sousTraitance ?? []),
       paye: (data?.paiements ?? []).filter((payment) => payment.etat === 'PAYE').reduce((total, payment) => total + Number(payment.montant || 0), 0),
       nonPaye: (data?.paiements ?? []).filter((payment) => payment.etat === 'NON_PAYE').reduce((total, payment) => total + Number(payment.montant || 0), 0),
+      justifie: this.globalSummary.justifie,
+      nonJustifie: this.globalSummary.nonJustifie,
       etatProjet: stateLabels[projectState ?? ''] ?? 'Non renseigné'
     };
   }
@@ -760,7 +822,7 @@ export class ProjectsComponent implements OnInit, AfterViewInit, OnDestroy {
 
   get modalHeaders(): string[] {
     const headers = this.headers.length ? this.headers : this.defaultHeaders[this.activeSheet];
-    const requiredHeaders = this.activeSheet === 'planification' || this.activeSheet === 'factures' || this.activeSheet === 'paiements' ? this.defaultHeaders[this.activeSheet] : [];
+    const requiredHeaders = this.activeSheet === 'planification' || this.isJustifiableSheet(this.activeSheet) ? this.defaultHeaders[this.activeSheet] : [];
     return [...new Set([...headers, ...requiredHeaders])].filter((header) => !this.isHiddenInvoiceField(header) && !this.isIdentifier(header));
   }
 
@@ -822,7 +884,8 @@ export class ProjectsComponent implements OnInit, AfterViewInit, OnDestroy {
       dateFinPrevue: 'Date de fin prévue',
       dateEcheance: "Date d'échéance",
       nombreJoursTravail: 'Nombre de jours travaillés',
-      categorie: 'Catégorie'
+      categorie: 'Catégorie',
+      justificatifPapier: 'Justificatif papier'
     };
 
     return labels[header] ?? header;
@@ -838,6 +901,10 @@ export class ProjectsComponent implements OnInit, AfterViewInit, OnDestroy {
     if (this.isStatus(header)) {
       const status = this.statusOptions.find((option) => option.value === value);
       return status?.label ?? value;
+    }
+
+    if (this.isPaperJustification(header)) {
+      return String(value ?? 'NON').trim().toUpperCase() === 'OUI' ? 'Oui' : 'Non';
     }
 
     if (header === 'pourcentageRealisation' && typeof value === 'number') {
@@ -870,6 +937,15 @@ export class ProjectsComponent implements OnInit, AfterViewInit, OnDestroy {
 
   isStatus(header: string): boolean {
     return header.toLowerCase() === 'etat' || header.toLowerCase().includes('état');
+  }
+
+  readonly paperJustificationOptions = [
+    { value: 'OUI', label: 'Oui' },
+    { value: 'NON', label: 'Non' }
+  ] as const;
+
+  isPaperJustification(header: string): boolean {
+    return header.toLowerCase().replace(/[\s_-]/g, '') === 'justificatifpapier';
   }
 
   isPlanningCalculated(header: string): boolean {
@@ -918,6 +994,10 @@ export class ProjectsComponent implements OnInit, AfterViewInit, OnDestroy {
     return header.toLowerCase().includes('montant');
   }
 
+  isJustifiableSheet(sheet: SheetKey): boolean {
+    return ['factures', 'autresFactures', 'restauration', 'logistique', 'charges', 'paiements', 'sousTraitance'].includes(sheet);
+  }
+
   private isHiddenInvoiceField(header: string): boolean {
     const normalizedHeader = header.toLowerCase().replace(/[\s_-]/g, '');
     return this.activeSheet === 'factures' && ['montantpaye', 'montantrestant', 'dateecheance'].includes(normalizedHeader);
@@ -948,6 +1028,10 @@ export class ProjectsComponent implements OnInit, AfterViewInit, OnDestroy {
       delete normalized['montantPlanifie'];
       normalized['montant'] ??= 0;
       normalized['etat'] = normalized['etat'] === 'PAYE' ? 'PAYE' : 'NON_PAYE';
+    }
+
+    if (this.isJustifiableSheet(this.activeSheet)) {
+      normalized['justificatifPapier'] = String(normalized['justificatifPapier'] ?? '').trim().toUpperCase() === 'OUI' ? 'OUI' : 'NON';
     }
 
     if (this.activeSheet === 'planification') {
@@ -1048,14 +1132,14 @@ export class ProjectsComponent implements OnInit, AfterViewInit, OnDestroy {
 
   private readonly defaultHeaders: Record<SheetKey, string[]> = {
     infoProjet: ['id', 'client', 'description', 'dateDebutPrevue', 'dateDebutReelle', 'dateFinPrevue', 'dateFinReelle', 'joursPasses', 'joursRestants', 'joursRetard', 'etat'],
-    factures: ['id', 'fournisseur', 'description', 'numeroFacture', 'numeroBC', 'montantTotal'],
-    autresFactures: ['id', 'fournisseur', 'description', 'montant', 'date'],
-    restauration: ['id', 'date', 'montant', 'description'],
-    logistique: ['id', 'type', 'date', 'montant', 'description'],
-    charges: ['id', 'employe', 'nombreJoursTravail', 'montantJour', 'montantTotal', 'description'],
-    paiements: ['id', 'fournisseur', 'date', 'etat', 'montant'],
+    factures: ['id', 'fournisseur', 'description', 'numeroFacture', 'numeroBC', 'montantTotal', 'justificatifPapier'],
+    autresFactures: ['id', 'fournisseur', 'description', 'montant', 'date', 'justificatifPapier'],
+    restauration: ['id', 'date', 'montant', 'description', 'justificatifPapier'],
+    logistique: ['id', 'type', 'date', 'montant', 'description', 'justificatifPapier'],
+    charges: ['id', 'employe', 'nombreJoursTravail', 'montantJour', 'montantTotal', 'description', 'justificatifPapier'],
+    paiements: ['id', 'fournisseur', 'date', 'etat', 'montant', 'justificatifPapier'],
     planification: ['phase', 'dateDebut', 'dateFin', 'dateFinReelle', 'nombreJours', 'pourcentageRealisation', 'avanceRetard', 'etat'],
-    sousTraitance: ['collaborateur', 'contact', 'description', 'montant'],
+    sousTraitance: ['collaborateur', 'contact', 'description', 'montant', 'justificatifPapier'],
     rapport: ['categorie', 'montant']
   };
 
@@ -1147,7 +1231,7 @@ export class ProjectsComponent implements OnInit, AfterViewInit, OnDestroy {
   addRow(): void {
     const row: Row = {};
     for (const header of this.modalHeaders) {
-      row[header] = '';
+      row[header] = header === 'justificatifPapier' ? 'NON' : '';
     }
 
     this.editingRow = undefined;
@@ -1716,6 +1800,7 @@ export class ProjectsComponent implements OnInit, AfterViewInit, OnDestroy {
 
   private reportValue(column: string, value: Row[string]): string {
     if (this.isStatus(column)) return String(this.cellValue(column, value) ?? '');
+    if (this.isPaperJustification(column)) return String(this.cellValue(column, value) ?? '');
     if (this.isAmount(column)) return this.formatAmount(Number(String(value ?? 0).replace(',', '.')) || 0);
     if (column === 'pourcentageRealisation') return `${value ?? 0}%`;
     return String(value ?? '');
@@ -1736,7 +1821,7 @@ export class ProjectsComponent implements OnInit, AfterViewInit, OnDestroy {
     ].filter(Boolean);
     const filters = activeFilters.length ? `<div class="filters"><strong>Filtres:</strong> ${activeFilters.join(' · ')}</div>` : '';
     const financialCards = this.activeSheet === 'paiements'
-      ? `<div class="card"><span>Total payé</span><strong>${this.formatAmount(this.paymentSummary.paye)}</strong></div><div class="card"><span>Total non payé</span><strong>${this.formatAmount(this.paymentSummary.nonPaye)}</strong></div>`
+      ? `<div class="card"><span>Total payé</span><strong>${this.formatAmount(this.paymentSummary.paye)}</strong></div><div class="card"><span>Total non payé</span><strong>${this.formatAmount(this.paymentSummary.nonPaye)}</strong></div><div class="card"><span>Total justifié</span><strong>${this.formatAmount(this.paymentSummary.justifie)}</strong></div><div class="card"><span>Total non justifié</span><strong>${this.formatAmount(this.paymentSummary.nonJustifie)}</strong></div>`
       : '';
     const popup = window.open('', '_blank', 'width=1000,height=800');
 
@@ -1766,14 +1851,14 @@ export class ProjectsComponent implements OnInit, AfterViewInit, OnDestroy {
     const data = this.selectedFile.data;
     const reportSections = [
       this.reportTable('Informations du projet', data.infoProjet as unknown as Row[], ['client', 'description', 'dateDebutPrevue', 'dateDebutReelle', 'dateFinPrevue', 'dateFinReelle', 'etat']),
-      this.reportTable('Factures avec BC', data.factures as unknown as Row[], ['fournisseur', 'description', 'numeroFacture', 'numeroBC', 'montantTotal']),
-      this.reportTable('Autres factures', data.autresFactures as unknown as Row[], ['fournisseur', 'description', 'montant', 'date']),
-      this.reportTable('Restauration', data.restauration as unknown as Row[], ['date', 'montant', 'description']),
-      this.reportTable('Logistique', data.logistique as unknown as Row[], ['type', 'date', 'montant', 'description']),
-      this.reportTable('Charge service interne', data.charges as unknown as Row[], ['employe', 'nombreJoursTravail', 'montantJour', 'montantTotal', 'description']),
-      this.reportTable('Paiements', data.paiements as unknown as Row[], ['fournisseur', 'date', 'etat', 'montant']),
+      this.reportTable('Factures avec BC', data.factures as unknown as Row[], ['fournisseur', 'description', 'numeroFacture', 'numeroBC', 'montantTotal', 'justificatifPapier']),
+      this.reportTable('Autres factures', data.autresFactures as unknown as Row[], ['fournisseur', 'description', 'montant', 'date', 'justificatifPapier']),
+      this.reportTable('Restauration', data.restauration as unknown as Row[], ['date', 'montant', 'description', 'justificatifPapier']),
+      this.reportTable('Logistique', data.logistique as unknown as Row[], ['type', 'date', 'montant', 'description', 'justificatifPapier']),
+      this.reportTable('Charge service interne', data.charges as unknown as Row[], ['employe', 'nombreJoursTravail', 'montantJour', 'montantTotal', 'description', 'justificatifPapier']),
+      this.reportTable('Paiements', data.paiements as unknown as Row[], ['fournisseur', 'date', 'etat', 'montant', 'justificatifPapier']),
       this.reportTable('Planification', data.planification as unknown as Row[], ['phase', 'dateDebut', 'dateFin', 'dateFinReelle', 'nombreJours', 'pourcentageRealisation', 'avanceRetard', 'etat']),
-      this.reportTable('Sous-traitance', data.sousTraitance as unknown as Row[], ['collaborateur', 'contact', 'description', 'montant'])
+      this.reportTable('Sous-traitance', data.sousTraitance as unknown as Row[], ['collaborateur', 'contact', 'description', 'montant', 'justificatifPapier'])
     ].join('');
     const paid = payments.filter((payment) => payment.etat === 'PAYE').reduce((sum, payment) => sum + Number(payment.montant || 0), 0);
     const planned = payments.filter((payment) => payment.etat === 'NON_PAYE').reduce((sum, payment) => sum + Number(payment.montant || 0), 0);
@@ -1788,7 +1873,7 @@ export class ProjectsComponent implements OnInit, AfterViewInit, OnDestroy {
     popup.document.write(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Rapport - ${this.selectedFile.name}</title><style>
       *{box-sizing:border-box}body{margin:0;background:#f4f7fb;color:#172033;font:14px Arial,sans-serif}.report{max-width:920px;margin:32px auto;background:#fff;padding:48px;box-shadow:0 12px 40px #17203318}.head{display:flex;justify-content:space-between;border-bottom:3px solid #2563eb;padding-bottom:28px}.eyebrow{color:#2563eb;font-size:11px;font-weight:700;letter-spacing:2px;text-transform:uppercase}.title{font:700 38px Georgia,serif;margin:10px 0}.meta{color:#64748b;text-align:right}.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:28px 0}.card{padding:18px;background:#eff6ff;border-left:4px solid #2563eb}.card span{display:block;color:#64748b;font-size:11px;text-transform:uppercase}.card strong{display:block;margin-top:8px;font-size:23px}.section{margin-top:30px}.section h2{font:700 22px Georgia,serif}table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:12px;border-bottom:1px solid #e2e8f0}th{background:#f8fafc;color:#475569;font-size:11px;text-transform:uppercase}.amount{text-align:right}.status{font-weight:700;color:#166534}.chart{display:block;width:100%;margin:12px 0 20px}.footer{margin-top:36px;color:#94a3b8;font-size:11px}@media print{body{background:#fff}.report{margin:0;box-shadow:none;width:100%}}</style></head><body><main class="report">
       <header class="head"><div><div class="eyebrow">Project Cost · Rapport financier</div><h1 class="title">${project?.client || this.selectedFile.name}</h1><div>${project?.description || 'Synthèse du projet'}</div></div><div class="meta">${this.selectedFile.name}<br>${new Date().toLocaleDateString('fr-FR')}<br><strong>${reportSummary.etatProjet}</strong></div></header>
-      <section class="cards"><div class="card"><span>Coût total</span><strong>${money(total)}</strong></div><div class="card"><span>Paiements effectués</span><strong>${money(paid)}</strong></div><div class="card"><span>Paiements planifiés</span><strong>${money(planned)}</strong></div></section>
+      <section class="cards"><div class="card"><span>Coût total</span><strong>${money(total)}</strong></div><div class="card"><span>Paiements effectués</span><strong>${money(paid)}</strong></div><div class="card"><span>Paiements planifiés</span><strong>${money(planned)}</strong></div><div class="card"><span>Dépenses justifiées</span><strong>${money(reportSummary.justifie)}</strong></div><div class="card"><span>Dépenses non justifiées</span><strong>${money(reportSummary.nonJustifie)}</strong></div></section>
       <section class="section"><h2>Répartition des coûts</h2><table><thead><tr><th>Catégorie</th><th class="amount">Montant</th></tr></thead><tbody><tr><td>Factures avec BC</td><td class="amount">${money(reportSummary.factures)}</td></tr><tr><td>Autres factures</td><td class="amount">${money(reportSummary.autresFactures)}</td></tr><tr><td>Restauration</td><td class="amount">${money(reportSummary.restauration)}</td></tr><tr><td>Logistique</td><td class="amount">${money(reportSummary.logistique)}</td></tr><tr><td>Charge service interne</td><td class="amount">${money(reportSummary.charges)}</td></tr><tr><td>Sous-traitance</td><td class="amount">${money(reportSummary.sousTraitance)}</td></tr><tr><th>Coût total</th><th class="amount">${money(total)}</th></tr></tbody></table></section>
       ${planningChartImage ? `<section class="section"><h2>Graphique du planning</h2><img class="chart" src="${planningChartImage}" alt="Graphique du planning">${timelineChartImage ? `<img class="chart" src="${timelineChartImage}" alt="Chronologie des phases et réalisation">` : ''}</section>` : ''}
       <section class="section"><h2>Graphique des coûts</h2><img class="chart" src="${costChartImage}" alt="Répartition des coûts du projet"></section>
@@ -1834,6 +1919,18 @@ export class ProjectsComponent implements OnInit, AfterViewInit, OnDestroy {
       ...project,
       ...this.xlsxData.calculateProjectTiming(project)
     }));
+    const normalizeJustification = <T extends { justificatifPapier?: string }>(rows: T[]): T[] =>
+      rows.map((row) => ({
+        ...row,
+        justificatifPapier: String(row.justificatifPapier ?? '').trim().toUpperCase() === 'OUI' ? 'OUI' : 'NON'
+      }));
+    data.factures = normalizeJustification(data.factures);
+    data.autresFactures = normalizeJustification(data.autresFactures);
+    data.restauration = normalizeJustification(data.restauration);
+    data.logistique = normalizeJustification(data.logistique);
+    data.charges = normalizeJustification(data.charges);
+    data.paiements = normalizeJustification(data.paiements);
+    data.sousTraitance = normalizeJustification(data.sousTraitance);
     return data;
   }
 }

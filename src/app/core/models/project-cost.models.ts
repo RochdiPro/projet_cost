@@ -43,6 +43,7 @@ export interface Facture {
   numeroFacture: string;
   numeroBC: string;
   montantTotal: number;
+  justificatifPapier: 'OUI' | 'NON';
 }
 
 export interface PaiementPlanifie {
@@ -57,6 +58,7 @@ export interface AutreFacture {
   description: string;
   montant: number;
   date: string;
+  justificatifPapier: 'OUI' | 'NON';
 }
 
 export interface Deplacement {
@@ -65,6 +67,7 @@ export interface Deplacement {
   date: string;
   montant: number;
   description: string;
+  justificatifPapier: 'OUI' | 'NON';
 }
 
 export interface Restauration {
@@ -72,6 +75,7 @@ export interface Restauration {
   date: string;
   montant: number;
   description: string;
+  justificatifPapier: 'OUI' | 'NON';
 }
 
 export interface Employe {
@@ -88,6 +92,7 @@ export interface ChargeSociete {
   montantJour: number;
   montantTotal?: number;
   description: string;
+  justificatifPapier: 'OUI' | 'NON';
 }
 
 export interface ProjetRapport {
@@ -102,6 +107,7 @@ export interface Paiement {
   fournisseur: string;
   date: string;
   etat: 'PAYE' | 'NON_PAYE';
+  justificatifPapier: 'OUI' | 'NON';
   retenuSource?: number;
 }
 
@@ -170,6 +176,7 @@ export interface SousTraitance {
   contact: string;
   description: string;
   montant: number;
+  justificatifPapier: 'OUI' | 'NON';
 }
 
 export interface ProjectWorkbook {
