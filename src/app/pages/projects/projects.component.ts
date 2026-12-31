@@ -1820,9 +1820,13 @@ export class ProjectsComponent implements OnInit, AfterViewInit, OnDestroy {
       this.activeSheet === 'paiements' && this.paymentEndDate ? `Date fin: ${this.paymentEndDate}` : ''
     ].filter(Boolean);
     const filters = activeFilters.length ? `<div class="filters"><strong>Filtres:</strong> ${activeFilters.join(' · ')}</div>` : '';
-    const financialCards = this.activeSheet === 'paiements'
-      ? `<div class="card"><span>Total payé</span><strong>${this.formatAmount(this.paymentSummary.paye)}</strong></div><div class="card"><span>Total non payé</span><strong>${this.formatAmount(this.paymentSummary.nonPaye)}</strong></div><div class="card"><span>Total justifié</span><strong>${this.formatAmount(this.paymentSummary.justifie)}</strong></div><div class="card"><span>Total non justifié</span><strong>${this.formatAmount(this.paymentSummary.nonJustifie)}</strong></div>`
+    const paymentCards = this.activeSheet === 'paiements'
+      ? `<div class="card"><span>Total payé</span><strong>${this.formatAmount(this.paymentSummary.paye)}</strong></div><div class="card"><span>Total non payé</span><strong>${this.formatAmount(this.paymentSummary.nonPaye)}</strong></div>`
       : '';
+    const justificationCards = this.isJustifiableSheet(this.activeSheet)
+      ? `<div class="card"><span>Total justifié</span><strong>${this.formatAmount(this.sheetJustificationSummary.justifie)}</strong></div><div class="card"><span>Total non justifié</span><strong>${this.formatAmount(this.sheetJustificationSummary.nonJustifie)}</strong></div>`
+      : '';
+    const financialCards = `${paymentCards}${justificationCards}`;
     const popup = window.open('', '_blank', 'width=1000,height=800');
 
     if (!popup) {
@@ -1919,11 +1923,14 @@ export class ProjectsComponent implements OnInit, AfterViewInit, OnDestroy {
       ...project,
       ...this.xlsxData.calculateProjectTiming(project)
     }));
-    const normalizeJustification = <T extends { justificatifPapier?: string }>(rows: T[]): T[] =>
-      rows.map((row) => ({
-        ...row,
-        justificatifPapier: String(row.justificatifPapier ?? '').trim().toUpperCase() === 'OUI' ? 'OUI' : 'NON'
-      }));
+    const normalizeJustification = <T extends { justificatifPapier?: string }>(
+      rows: T[]
+    ): Array<Omit<T, 'justificatifPapier'> & { justificatifPapier: 'OUI' | 'NON' }> =>
+      rows.map((row) => {
+        const justificatifPapier: 'OUI' | 'NON' =
+          String(row.justificatifPapier ?? '').trim().toUpperCase() === 'OUI' ? 'OUI' : 'NON';
+        return { ...row, justificatifPapier };
+      });
     data.factures = normalizeJustification(data.factures);
     data.autresFactures = normalizeJustification(data.autresFactures);
     data.restauration = normalizeJustification(data.restauration);

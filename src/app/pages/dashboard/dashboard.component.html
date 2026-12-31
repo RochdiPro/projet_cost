@@ -1,0 +1,156 @@
+<main class="dashboard">
+  <header class="topbar">
+    <a routerLink="/dashboard" class="logo" aria-label="Project Cost, accueil">
+      <span class="logo-mark">PC</span>
+      <span class="logo-name">PROJECT <b>COST</b></span>
+    </a>
+    <nav aria-label="Navigation principale">
+      <a routerLink="/projects">Projets</a>
+      <a routerLink="/suppliers">Fournisseurs</a>
+      <a routerLink="/products">Produits</a>
+      <a routerLink="/employees">Employés</a>
+      <a routerLink="/vehicles">Véhicules</a>
+      <a routerLink="/missions">Missions</a>
+      <button type="button" class="logout" (click)="logout()">Quitter</button>
+    </nav>
+  </header>
+
+  <section class="hero">
+    <div class="hero-copy">
+      <!-- <p class="eyebrow"><span class="eyebrow-dot"></span> Votre espace de pilotage</p> -->
+      <h1>Une vision claire.<br /><em>Des projets maîtrisés.</em></h1>
+      <p class="hero-description">
+        Project Cost rassemble au même endroit le suivi des projets, des dépenses et des ressources
+        pour vous aider à organiser le travail et à mieux comprendre vos coûts.
+      </p>
+      <!-- <div class="hero-actions">
+        <a class="primary-button" routerLink="/projects">
+          Gérer mes projets
+          <span aria-hidden="true">→</span>
+        </a>
+        <a class="text-button" href="#modules">Découvrir les modules <span aria-hidden="true">↓</span></a>
+      </div> -->
+      <!-- <div class="hero-note">
+        <span class="note-check" aria-hidden="true">✓</span>
+        Une plateforme unique pour votre gestion quotidienne
+      </div> -->
+    </div>
+
+    <div class="hero-art" aria-label="Illustration d'un tableau de suivi des projets" role="img">
+      <div class="art-glow"></div>
+      <svg class="dashboard-illustration" viewBox="0 0 560 430" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <defs>
+          <linearGradient id="panel" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#fff" />
+            <stop offset="1" stop-color="#f0f5ff" />
+          </linearGradient>
+          <linearGradient id="bar" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#69a7f5" />
+            <stop offset="1" stop-color="#3d76d4" />
+          </linearGradient>
+        </defs>
+        <circle cx="426" cy="86" r="44" fill="#c6e7dc" opacity=".8" />
+        <circle cx="94" cy="337" r="28" fill="#f3c98d" opacity=".75" />
+        <path d="M75 310c31-52 60-58 96-55 43 4 54 35 89 32 41-4 49-58 95-58 43 0 57 31 94 22 17-4 29-17 42-32v144H75z" fill="#d9e9e2" />
+        <rect x="83" y="46" width="399" height="316" rx="20" fill="#173c36" opacity=".12" />
+        <rect x="72" y="34" width="399" height="316" rx="20" fill="url(#panel)" stroke="#dce6e6" />
+        <path d="M72 54a20 20 0 0 1 20-20h359a20 20 0 0 1 20 20v33H72z" fill="#fff" />
+        <circle cx="96" cy="61" r="4" fill="#eaa18b" />
+        <circle cx="111" cy="61" r="4" fill="#ecc975" />
+        <circle cx="126" cy="61" r="4" fill="#7fc4a2" />
+        <rect x="330" y="53" width="111" height="16" rx="8" fill="#f1f5f7" />
+        <rect x="97" y="112" width="154" height="16" rx="6" fill="#1e3e39" />
+        <rect x="97" y="137" width="96" height="8" rx="4" fill="#b3c2c2" />
+        <rect x="97" y="169" width="104" height="62" rx="10" fill="#edf5f1" />
+        <rect x="212" y="169" width="104" height="62" rx="10" fill="#eff3fc" />
+        <rect x="327" y="169" width="115" height="62" rx="10" fill="#fff3e7" />
+        <circle cx="120" cy="191" r="8" fill="#4a9d77" />
+        <path d="M116 191h8M120 187v8" stroke="#fff" stroke-width="1.7" stroke-linecap="round" />
+        <path d="M231 191h15m-15 7h28" stroke="#6288d6" stroke-width="3" stroke-linecap="round" />
+        <path d="M348 194l7-7 7 4 8-11" fill="none" stroke="#e59a55" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="M108 216h66M223 216h79M339 216h86" stroke="#b8c5c6" stroke-width="4" stroke-linecap="round" />
+        <rect x="97" y="249" width="218" height="78" rx="10" fill="#fff" stroke="#e5ebed" />
+        <rect x="327" y="249" width="115" height="78" rx="10" fill="#fff" stroke="#e5ebed" />
+        <path d="M115 304h184M115 283h184M115 262h184" stroke="#edf1f2" stroke-width="1" />
+        <rect x="130" y="286" width="17" height="18" rx="3" fill="#8dcab0" />
+        <rect x="158" y="273" width="17" height="31" rx="3" fill="#62ad8a" />
+        <rect x="186" y="279" width="17" height="25" rx="3" fill="#8dcab0" />
+        <rect x="214" y="263" width="17" height="41" rx="3" fill="url(#bar)" />
+        <rect x="242" y="271" width="17" height="33" rx="3" fill="#8dcab0" />
+        <rect x="270" y="258" width="17" height="46" rx="3" fill="url(#bar)" />
+        <circle cx="384" cy="284" r="21" fill="none" stroke="#e9eef0" stroke-width="7" />
+        <path d="M384 263a21 21 0 0 1 20 15" fill="none" stroke="#61aa86" stroke-width="7" stroke-linecap="round" />
+        <path d="M349 318h70" stroke="#c1ccce" stroke-width="4" stroke-linecap="round" />
+        <rect x="388" y="93" width="129" height="78" rx="13" fill="#fff" stroke="#e0e9e8" />
+        <circle cx="412" cy="118" r="10" fill="#fff0db" />
+        <path d="M409 118h6m-3-3v6" stroke="#db9752" stroke-width="1.7" stroke-linecap="round" />
+        <rect x="430" y="113" width="67" height="7" rx="3.5" fill="#b7c5c4" />
+        <rect x="406" y="140" width="91" height="5" rx="2.5" fill="#e5ebea" />
+        <rect x="42" y="185" width="85" height="63" rx="12" fill="#fff" stroke="#e0e9e8" />
+        <circle cx="64" cy="207" r="9" fill="#e4efff" />
+        <path d="M60 207h8m-4-4v8" stroke="#5487d2" stroke-width="1.7" stroke-linecap="round" />
+        <rect x="79" y="204" width="34" height="6" rx="3" fill="#b7c5c4" />
+        <rect x="58" y="228" width="56" height="5" rx="2.5" fill="#e5ebea" />
+      </svg>
+     </div>
+  </section>
+
+  
+
+  <section class="modules-section" id="modules" aria-labelledby="modules-title">
+    <!-- <div class="modules-heading">
+      <div>
+        <p class="eyebrow">Vos espaces de travail</p>
+        <h2 id="modules-title">Tout votre suivi, <em>au même endroit.</em></h2>
+      </div>
+      <p class="modules-intro">Choisissez un espace pour consulter ou mettre à jour ses informations.</p>
+    </div> -->
+
+    <div class="module-grid">
+      @for (module of modules; track module.route; let index = $index) {
+        <article [class]="'module-card ' + module.color">
+          <div class="card-top">
+            <span class="module-icon" aria-hidden="true">
+              @switch (module.icon) {
+                @case ('projects') {
+                  <svg viewBox="0 0 24 24"><path d="M3.5 7.5h7l2 2h8v9a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/><path d="M3.5 7.5v-2a2 2 0 0 1 2-2h4l2 2h5"/></svg>
+                }
+                @case ('suppliers') {
+                  <svg viewBox="0 0 24 24"><path d="M4 20V8l8-5 8 5v12"/><path d="M8 20v-6h8v6M8 9h.01M12 9h.01M16 9h.01"/></svg>
+                }
+                @case ('products') {
+                  <svg viewBox="0 0 24 24"><path d="m12 3 8.5 4.5v9L12 21l-8.5-4.5v-9z"/><path d="m3.8 7.7 8.2 4.5 8.2-4.5M12 12.2V21"/></svg>
+                }
+                @case ('employees') {
+                  <svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.8 20a6.2 6.2 0 0 1 12.4 0M16 5.2a3.5 3.5 0 0 1 0 6.8M17 14a5.2 5.2 0 0 1 4.2 5"/></svg>
+                }
+                @case ('vehicles') {
+                  <svg viewBox="0 0 24 24"><path d="m4 11 1.8-5h12.4l1.8 5v7h-16z"/><path d="M4 11h16M7 18v2m10-2v2M7 14h.01M17 14h.01"/></svg>
+                }
+                @case ('missions') {
+                  <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/><path d="m12 12 7-7M15 5h4v4"/></svg>
+                }
+              }
+            </span>
+            <span class="module-number">0{{ index + 1 }}</span>
+          </div>
+          <div class="card-copy">
+            <h3>{{ module.title }}</h3>
+            <p>{{ module.description }}</p>
+            <span class="module-detail">{{ module.detail }}</span>
+          </div>
+          <a class="module-link" [routerLink]="module.route">
+            Ouvrir {{ module.title.toLowerCase() }}
+            <span aria-hidden="true">↗</span>
+          </a>
+        </article>
+      }
+    </div>
+  </section>
+
+  <footer class="footer">
+    <a routerLink="/dashboard" class="footer-brand"><span class="logo-mark">PC</span> PROJECT COST</a>
+    <span>Gestion et analyse des coûts de projets</span>
+    <span>© 2026</span>
+  </footer>
+</main>
